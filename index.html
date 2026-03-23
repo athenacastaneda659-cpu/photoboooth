@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DAGSA PHOTOBOOTH</title>
+<style>
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  font-family: Arial;
+  background: white;
+}
+
+.container {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+h1 {
+  font-family: Impact, sans-serif;
+  font-size: 60px;
+  display: inline-block;
+  transform-style: preserve-3d;
+  animation: rotateZ 5s linear infinite;
+}
+
+@keyframes rotateZ {
+  0% { transform: rotateZ(0deg); }
+  25% { transform: rotateZ(10deg); }
+  50% { transform: rotateZ(0deg); }
+  75% { transform: rotateZ(-10deg); }
+  100% { transform: rotateZ(0deg); }
+}
+
+.screen { display: none; }
+.active { display: flex; }
+
+#camera {
+  width: 700px;
+  height: 400px;
+  border: 6px solid black;
+  border-radius: 12px;
+  object-fit: cover;
+  transform: scaleX(-1); /* mirrored preview only */
+}
+
+#timer {
+  font-size: 70px;
+  font-weight: bold;
+}
+
+button {
+  padding: 15px 30px;
+  font-size: 20px;
+  background: black;
+  color: white;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  margin: 10px;
+}
+
+.strip-options {
+  display: flex;
+  gap: 40px;
+}
+
+.option {
+  border: 2px solid black;
+  padding: 10px;
+  cursor: pointer;
+}
+
+.option.selected {
+  border: 5px solid black;
+  background: #eee;
+}
+
+.preview-strip {
+  width: 90px;
+  background: black;
+  padding: 5px;
+}
+
+.preview-photo {
+  width: 70px;
+  height: 50px;
+  background: white;
+  margin: 6px auto;
+}
+
+#strip {
+  max-height: 70vh;
+}
+
+#flash {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: white;
+  opacity: 0;
+  pointer-events: none;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME SCREEN -->
+<div id="home" class="screen active container">
+  <h1>DAGSA PHOTOBOOTH</h1>
+  <div class="strip-options">
+    <div class="option selected" onclick="selectOption(3,this)">
+      <div class="preview-strip">
+        <div class="preview-photo"></div>
+        <div class="preview-photo"></div>
+        <div class="preview-photo"></div>
+      </div>
+      <p>3 Photos</p>
+    </div>
+    <div class="option" onclick="selectOption(4,this)">
+      <div class="preview-strip">
+        <div class="preview-photo"></div>
+        <div class="preview-photo"></div>
+        <div class="preview-photo"></div>
+        <div class="preview-photo"></div>
+      </div>
+      <p>4 Photos</p>
+    </div>
+  </div>
+  <button onclick="openCamera()">START</button>
+</div>
+
+<!-- CAMERA SCREEN -->
+<div id="cameraScreen" class="screen container">
+  <h1>DAGSA PHOTOBOOTH</h1>
+  <div id="timer">READY</div>
+  <video id="camera" autoplay></video>
+  <button onclick="takePhoto()">TAKE PHOTO</button>
+</div>
+
+<!-- RESULT SCREEN -->
+<div id="result" class="screen container">
+  <h1>DAGSA PHOTOBOOTH</h1>
+  Frame Color:
+  <input type="color" id="frameColor" value="#000000" onchange="createStrip()">
+  <canvas id="strip"></canvas>
+  <button onclick="downloadStrip()">DOWNLOAD</button>
+  <button onclick="goHome()">BACK</button>
+</div>
+
+<div id="flash"></div>
+
+<script>
+let video = document.getElementById("camera");
+let canvas = document.getElementById("strip");
+let ctx = canvas.getContext("2d");
+let photos = [];
+let selectedCount = 3;
+
+function selectOption(count, el) {
+  selectedCount = count;
+  document.querySelectorAll(".option").forEach(o => o.classList.remove("selected"));
+  el.classList.add("selected");
+}
+
+navigator.mediaDevices.getUserMedia({
+  video: { width: { ideal: 1920 }, height: { ideal: 1080 } }
+}).then(stream => video.srcObject = stream);
+
+function showScreen(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+function openCamera() {
+  photos = [];
+  document.getElementById("timer").innerText = "READY";
+  showScreen("cameraScreen");
+}
+
+function goHome() {
+  showScreen("home");
+}
+
+/* MANUAL PHOTO CAPTURE WITH "SHOT 2" START */
+function takePhoto() {
+  if (photos.length >= selectedCount) return;
+  let t = 3;
+  let display = document.getElementById("timer");
+  display.innerText = t;
+
+  let interval = setInterval(() => {
+    t--;
+    display.innerText = t;
+
+    if (t < 0) {
+      clearInterval(interval);
+      flashEffect();
+
+      let temp = document.createElement("canvas");
+      temp.width = 1920;
+      temp.height = 1080;
+      let tempCtx = temp.getContext("2d");
+      tempCtx.drawImage(video, 0, 0, 1920, 1080); // normal (not mirrored)
+
+      photos.push(temp);
+
+      // START SHOT COUNTER AT 2
+      display.innerText = "SHOT " + (photos.length + 1);
+
+      if (photos.length === selectedCount) {
+        setTimeout(() => {
+          showScreen("result");
+          createStrip();
+        }, 800);
+      }
+    }
+  }, 1000);
+}
+
+function flashEffect() {
+  let f = document.getElementById("flash");
+  f.style.opacity = 1;
+  setTimeout(() => f.style.opacity = 0, 200);
+}
+
+/* PROPORTIONAL STRIP WITH SPACING */
+function createStrip() {
+  let frameColor = document.getElementById("frameColor").value;
+  canvas.width = 1920;
+  canvas.height = 1080;
+  ctx.fillStyle = frameColor;
+  ctx.fillRect(0, 0, 1920, 1080);
+
+  let stripWidth = 400;
+  let maxPhotoWidth = stripWidth - 40;
+  let totalGap = 50 * (selectedCount + 1);
+  let availableHeight = 1080 - totalGap;
+  let photoHeight = Math.min(availableHeight / selectedCount, 350);
+  let x = (1920 - stripWidth) / 2 + 20;
+  let y = 50;
+
+  ctx.fillStyle = "white";
+  ctx.fillRect((1920 - stripWidth) / 2, 0, stripWidth, 1080);
+
+  photos.forEach(photo => {
+    let ratio = photo.width / photo.height;
+    let drawWidth = photoHeight * ratio;
+    if (drawWidth > maxPhotoWidth) drawWidth = maxPhotoWidth;
+    let xCentered = x + (maxPhotoWidth - drawWidth)/2;
+
+    ctx.drawImage(photo, xCentered, y, drawWidth, photoHeight);
+    ctx.strokeStyle = "#ddd";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(xCentered, y, drawWidth, photoHeight);
+
+    y += photoHeight + 50; // larger spacing if fewer photos
+  });
+}
+
+function downloadStrip() {
+  let link = document.createElement("a");
+  link.download = "dagsa-photobooth.png";
+  link.href = canvas.toDataURL();
+  link.click();
+}
+</script>
+</body>
+</html>
